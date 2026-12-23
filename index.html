@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Kasir & Stok Beras Pro (Cloud)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
+    .tab-active { color: #16a34a; border-top: 3px solid #16a34a; }
+    .hide { display: none !important; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 pb-24 max-w-md mx-auto shadow-xl min-h-screen relative">
+
+  <!-- HEADER -->
+  <header class="bg-emerald-700 text-white p-4 sticky top-0 z-30 shadow-md">
+    <div class="flex justify-between items-start">
+      <div>
+        <h1 class="text-lg font-bold flex items-center gap-2">
+          <i class="fa-solid fa-wheat-awn"></i> Kasir Beras Pro
+        </h1>
+        <p class="text-[11px] text-emerald-100" id="headerDate"></p>
+        <div id="syncBadge" class="inline-flex items-center gap-1 mt-1 text-[10px] bg-emerald-800/80 px-2 py-0.5 rounded-full">
+          <i class="fa-solid fa-cloud"></i> <span>Menghubungkan...</span>
+        </div>
+      </div>
+      <div class="text-right">
+        <p class="text-[10px] uppercase tracking-wider text-emerald-200">Untung Bersih (Lunas)</p>
+        <p class="text-base font-bold text-amber-300" id="headerProfit">Rp0</p>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN CONTENT -->
+  <main class="p-3 space-y-4">
+
+    <!-- TAB 1: KASIR -->
+    <section id="tab-kasir" class="space-y-3">
+      <div class="grid grid-cols-2 gap-2">
+        <div class="bg-white p-3 rounded-xl shadow-sm border border-slate-200">
+          <p class="text-[11px] text-slate-500">Uang Modal (Wajib Simpan)</p>
+          <p class="text-base font-bold text-blue-700" id="dashModal">Rp0</p>
+        </div>
+        <div class="bg-white p-3 rounded-xl shadow-sm border border-slate-200">
+          <p class="text-[11px] text-slate-500">Total Bon (Belum Bayar)</p>
+          <p class="text-base font-bold text-rose-600" id="dashBon">Rp0</p>
+        </div>
+      </div>
+
+      <div id="kasirList" class="space-y-3"></div>
+
+      <div class="bg-white p-3 rounded-xl shadow-sm border border-slate-200 mt-4">
+        <div class="flex justify-between items-center mb-2">
+          <h3 class="font-bold text-sm text-slate-700">Riwayat Transaksi Hari Ini</h3>
+          <button onclick="undoLastTransaction()" class="text-xs text-rose-600 font-semibold flex items-center gap-1 bg-rose-50 px-2 py-1 rounded">
+            <i class="fa-solid fa-rotate-left"></i> Batal Terakhir
+          </button>
+        </div>
+        <div id="recentTx" class="space-y-2 text-xs"></div>
+      </div>
+    </section>
+
+    <!-- TAB 2: STOK -->
+    <section id="tab-stok" class="space-y-3 hide">
+      <div class="bg-amber-50 border border-amber-200 p-3 rounded-xl text-xs text-amber-800">
+        <i class="fa-solid fa-circle-info mr-1"></i>
+        <b>Tips Isi Kotak:</b> Saat kotak eceran kosong dan Anda tuang karung baru, cukup klik tombol <b>Tuang 30 kg</b> atau <b>Bongkar 10 kg</b>. Angka liter otomatis sinkron!
+      </div>
+      <div id="stokList" class="space-y-3"></div>
+    </section>
+
+    <!-- TAB 3: BON / UTANG -->
+    <section id="tab-bon" class="space-y-3 hide">
+      <div class="bg-white p-3 rounded-xl shadow-sm border border-slate-200 flex justify-between items-center">
+        <div>
+          <p class="text-xs text-slate-500">Total Piutang (Uang di Pembeli)</p>
+          <p class="text-xl font-bold text-rose-600" id="bonTotalPage">Rp0</p>
+        </div>
+        <span class="bg-rose-100 text-rose-700 text-xs font-bold px-2.5 py-1 rounded-full" id="bonCountBadge">0 Orang</span>
+      </div>
+      <div id="bonList" class="space-y-2"></div>
+    </section>
+
+    <!-- TAB 4: OPERASIONAL & PENGATURAN -->
+    <section id="tab-ops" class="space-y-3 hide">
+      <div class="bg-white p-3 rounded-xl shadow-sm border border-slate-200">
+        <h3 class="font-bold text-sm text-slate-700 mb-2"><i class="fa-solid fa-receipt text-rose-500 mr-1"></i> Catat Pengeluaran Operasional</h3>
+        <div class="space-y-2">
+          <input type="text" id="opsKet" placeholder="Contoh: Beli plastik, bensin, ongkos angkut" class="w-full border rounded-lg p-2 text-sm">
+          <input type="number" id="opsNominal" placeholder="Nominal (Rp)" class="w-full border rounded-lg p-2 text-sm">
+          <button onclick="addExpense()" class="w-full bg-rose-600 text-white font-semibold py-2 rounded-lg text-sm active:scale-95 transition">
+            Simpan Pengeluaran
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-white p-3 rounded-xl shadow-sm border border-slate-200">
+        <h3 class="font-bold text-sm text-slate-700 mb-1"><i class="fa-solid fa-wallet text-amber-500 mr-1"></i> Tarik Untung (Ambil Gaji)</h3>
+        <p class="text-[11px] text-slate-500 mb-2">Catat saat Anda mengambil uang untung mingguan/bulanan agar modal tetap utuh.</p>
+        <div class="flex gap-2">
+          <input type="number" id="tarikNominal" placeholder="Nominal Rp" class="flex-1 border rounded-lg p-2 text-sm">
+          <button onclick="tarikUntung()" class="bg-amber-500 text-white font-semibold px-4 py-2 rounded-lg text-sm active:scale-95 transition">Tarik</button>
+        </div>
+      </div>
+
+      <div class="bg-white p-3 rounded-xl shadow-sm border border-slate-200">
+        <h3 class="font-bold text-sm text-slate-700 mb-2">Riwayat Pengeluaran & Tarik Untung</h3>
+        <div id="opsHistory" class="space-y-2 text-xs"></div>
+      </div>
+
+      <div class="bg-white p-3 rounded-xl shadow-sm border border-slate-200">
+        <h3 class="font-bold text-sm text-slate-700 mb-2"><i class="fa-solid fa-tags text-emerald-600 mr-1"></i> Atur Harga Modal & Jual</h3>
+        <div id="priceEditor" class="space-y-3 text-xs"></div>
+      </div>
+
+      <div class="bg-white p-3 rounded-xl shadow-sm border border-slate-200 space-y-2">
+        <h3 class="font-bold text-sm text-slate-700"><i class="fa-solid fa-cloud-arrow-up text-blue-600 mr-1"></i> Sinkronisasi & Backup</h3>
+        <button onclick="loadFromCloud()" class="w-full bg-emerald-600 text-white py-2 rounded-lg text-xs font-semibold">
+          <i class="fa-solid fa-rotate mr-1"></i> Tarik Data Terbaru dari Cloud
+        </button>
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="exportData()" class="bg-blue-600 text-white py-2 rounded-lg text-xs font-semibold">
+            <i class="fa-solid fa-download mr-1"></i> Download Backup
+          </button>
+          <label class="bg-slate-200 text-slate-800 py-2 rounded-lg text-xs font-semibold text-center cursor-pointer">
+            <i class="fa-solid fa-upload mr-1"></i> Restore File
+            <input type="file" accept=".json" onchange="importData(event)" class="hidden">
+          </label>
+        </div>
+        <button onclick="resetAllData()" class="w-full text-rose-600 text-xs py-1 underline">Reset ke Stok Awal Toko</button>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- MODAL PEMBAYARAN -->
+  <div id="payModal" class="fixed inset-0 bg-black/50 z-50 flex items-end justify-center hide">
+    <div class="bg-white w-full max-w-md rounded-t-2xl p-4 space-y-3">
+      <div class="flex justify-between items-center border-b pb-2">
+        <h3 class="font-bold text-base">Konfirmasi Penjualan</h3>
+        <button onclick="closePayModal()" class="text-slate-400 text-xl">&times;</button>
+      </div>
+      <div class="bg-emerald-50 p-3 rounded-xl flex justify-between items-center">
+        <div>
+          <p class="text-xs text-emerald-700" id="modalDesc">-</p>
+          <p class="text-xs text-slate-500" id="modalSub">-</p>
+        </div>
+        <p class="text-lg font-bold text-emerald-800" id="modalTotal">Rp0</p>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Status Pembayaran</label>
+        <div class="grid grid-cols-3 gap-2">
+          <button onclick="setPayStatus('tunai')" id="btn-tunai" class="py-2 rounded-lg text-xs font-bold border-2 border-emerald-600 bg-emerald-50 text-emerald-700">Tunai</button>
+          <button onclick="setPayStatus('transfer')" id="btn-transfer" class="py-2 rounded-lg text-xs font-bold border border-slate-300 text-slate-600">Transfer</button>
+          <button onclick="setPayStatus('bon')" id="btn-bon" class="py-2 rounded-lg text-xs font-bold border border-slate-300 text-slate-600">Bon / Utang</button>
+        </div>
+      </div>
+      <div id="namaPembeliWrap" class="hide">
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Nama Pembeli (Wajib untuk Bon)</label>
+        <input type="text" id="namaPembeli" placeholder="Contoh: Ibu Ani" class="w-full border rounded-lg p-2 text-sm">
+      </div>
+      <button onclick="confirmSale()" class="w-full bg-emerald-600 text-white font-bold py-3 rounded-xl text-sm shadow active:scale-95 transition">
+        Simpan Transaksi
+      </button>
+    </div>
+  </div>
+
+  <!-- MODAL NOTA WA -->
+  <div id="waModal" class="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 hide">
+    <div class="bg-white w-full max-w-sm rounded-2xl p-4 space-y-3 text-center">
+      <div class="w-12 h-12 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto text-2xl">
+        <i class="fa-solid fa-check"></i>
+      </div>
+      <h3 class="font-bold text-base">Transaksi Tersimpan!</h3>
+      <p class="text-xs text-slate-600" id="waSummary"></p>
+      <div class="grid grid-cols-2 gap-2 pt-2">
+        <button onclick="sendWaReceipt()" class="bg-green-500 text-white py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1">
+          <i class="fa-brands fa-whatsapp text-base"></i> Kirim Nota WA
+        </button>
+        <button onclick="closeWaModal()" class="bg-slate-200 text-slate-800 py-2.5 rounded-xl text-xs font-bold">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOTTOM NAVIGATION -->
+  <nav class="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-white border-t border-slate-200 grid grid-cols-4 text-center z-40 shadow-lg">
+    <button onclick="switchTab('kasir')" id="nav-kasir" class="py-2.5 text-xs font-semibold tab-active">
+      <i class="fa-solid fa-cash-register block text-lg mb-0.5"></i> Kasir
+    </button>
+    <button onclick="switchTab('stok')" id="nav-stok" class="py-2.5 text-xs font-semibold text-slate-500">
+      <i class="fa-solid fa-boxes-stacked block text-lg mb-0.5"></i> Stok
+    </button>
+    <button onclick="switchTab('bon')" id="nav-bon" class="py-2.5 text-xs font-semibold text-slate-500 relative">
+      <i class="fa-solid fa-book-bookmark block text-lg mb-0.5"></i> Bon
+      <span id="navBonDot" class="hide absolute top-1.5 right-6 w-2 h-2 bg-rose-500 rounded-full"></span>
+    </button>
+    <button onclick="switchTab('ops')" id="nav-ops" class="py-2.5 text-xs font-semibold text-slate-500">
+      <i class="fa-solid fa-gear block text-lg mb-0.5"></i> Kelola
+    </button>
+  </nav>
+
+  <script>
+    // === KONFIGURASI SUPABASE ===
+    const SUPABASE_URL = 'https://ofxoewbvbyfcmaahhban.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_OvXwhB1vxtOHLydLriqs8g_1scEc3w5';
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    const DEFAULT_DATA = {
+      beras: [
+        { id: 'ir', nama: 'Beras IR', hasLiter: true, stok10kg: 15, stok30kg: 1, stokLiter: 20, modal10kg: 165000, jual10kg: 175000, jual2L: 28000, literPer10kg: 12.5, literPer30kg: 37.5 },
+        { id: 'sokan', nama: 'Beras Sokan', hasLiter: true, stok10kg: 17, stok30kg: 1, stokLiter: 12, modal10kg: 175000, jual10kg: 185000, jual2L: 29000, literPer10kg: 12.5, literPer30kg: 37.5 },
+        { id: 'anakdaro', nama: 'Beras Anak Daro', hasLiter: false, stok10kg: 7, stok30kg: 0, stokLiter: 0, modal10kg: 175000, jual10kg: 185000, jual2L: 0, literPer10kg: 12.5, literPer30kg: 37.5 }
+      ],
+      transaksi: [],
+      pengeluaran: []
+    };
+
+    let db = JSON.parse(localStorage.getItem('kasirBerasProDB')) || structuredClone(DEFAULT_DATA);
+    let currentSale = null;
+    let currentPayStatus = 'tunai';
+    let lastReceiptText = '';
+
+    const rp = (n) => 'Rp' + Math.round(n).toLocaleString('id-ID');
+
+    function setSyncStatus(text, ok = true) {
+      const badge = document.getElementById('syncBadge');
+      badge.className = `inline-flex items-center gap-1 mt-1 text-[10px] px-2 py-0.5 rounded-full ${ok ? 'bg-emerald-800/80 text-emerald-100' : 'bg-rose-600 text-white'}`;
+      badge.innerHTML = `<i class="fa-solid ${ok ? 'fa-cloud' : 'fa-triangle-exclamation'}"></i> <span>${text}</span>`;
+    }
+
+    async function saveDB() {
+      localStorage.setItem('kasirBerasProDB', JSON.stringify(db));
+      setSyncStatus('Menyimpan...', true);
+      try {
+        const { error } = await sb.from('store_state').upsert({
+          id: 1,
+          data: db,
+          updated_at: new Date().toISOString()
+        });
+        if (error) throw error;
+        setSyncStatus('Tersimpan di Cloud', true);
+      } catch (err) {
+        console.error('Supabase save error:', err);
+        setSyncStatus('Offline (Lokal)', false);
+      }
+    }
+
+    async function loadFromCloud() {
+      setSyncStatus('Memuat Cloud...', true);
+      try {
+        const { data, error } = await sb.from('store_state').select('data').eq('id', 1).maybeSingle();
+        if (error) throw error;
+        if (data && data.data) {
+          db = data.data;
+          localStorage.setItem('kasirBerasProDB', JSON.stringify(db));
+          setSyncStatus('Tersimpan di Cloud', true);
+        } else {
+          await saveDB();
+        }
+      } catch (err) {
+        console.error('Supabase load error:', err);
+        setSyncStatus('Offline (Lokal)', false);
+      }
+      renderAll();
+    }
+
+    document.getElementById('headerDate').textContent = new Date().toLocaleDateString('id-ID', {
+      weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+    });
+
+    function switchTab(tab) {
+      ['kasir', 'stok', 'bon', 'ops'].forEach(t => {
+        document.getElementById('tab-' + t).classList.toggle('hide', t !== tab);
+        const nav = document.getElementById('nav-' + t);
+        nav.classList.toggle('tab-active', t === tab);
+        nav.classList.toggle('text-slate-500', t !== tab);
+      });
+      renderAll();
+    }
+
+    function openPayModal(berasId, tipe, qty) {
+      const b = db.beras.find(x => x.id === berasId);
+      if (!b) return;
+      let total = 0, modal = 0, desc = '';
+      if (tipe === '10kg') {
+        if (b.stok10kg < qty) { alert('Stok karung 10 kg tidak cukup!'); return; }
+        total = b.jual10kg * qty;
+        modal = b.modal10kg * qty;
+        desc = `${b.nama} - ${qty} Karung (10 kg)`;
+      } else {
+        if (b.stokLiter < qty) { alert('Stok di kotak eceran tidak cukup! Silakan tuang karung dulu di tab Stok.'); return; }
+        total = (b.jual2L / 2) * qty;
+        modal = (b.modal10kg / b.literPer10kg) * qty;
+        desc = `${b.nama} - ${qty} Liter (Eceran)`;
+      }
+      currentSale = { berasId, tipe, qty, total, modal, untung: total - modal, desc };
+      document.getElementById('modalDesc').textContent = desc;
+      document.getElementById('modalSub').textContent = `Modal: ${rp(modal)} | Untung: ${rp(total - modal)}`;
+      document.getElementById('modalTotal').textContent = rp(total);
+      document.getElementById('namaPembeli').value = '';
+      setPayStatus('tunai');
+      document.getElementById('payModal').classList.remove('hide');
+    }
+
+    function closePayModal() {
+      document.getElementById('payModal').classList.add('hide');
+      currentSale = null;
+    }
+
+    function setPayStatus(status) {
+      currentPayStatus = status;
+      ['tunai', 'transfer', 'bon'].forEach(s => {
+        const btn = document.getElementById('btn-' + s);
+        btn.className = s === status
+          ? 'py-2 rounded-lg text-xs font-bold border-2 border-emerald-600 bg-emerald-50 text-emerald-700'
+          : 'py-2 rounded-lg text-xs font-bold border border-slate-300 text-slate-600';
+      });
+      document.getElementById('namaPembeliWrap').classList.toggle('hide', status !== 'bon');
+    }
+
+    function confirmSale() {
+      if (!currentSale) return;
+      const nama = document.getElementById('namaPembeli').value.trim();
+      if (currentPayStatus === 'bon' && !nama) {
+        alert('Wajib isi nama pembeli untuk transaksi Bon/Utang!');
+        return;
+      }
+      const b = db.beras.find(x => x.id === currentSale.berasId);
+      if (currentSale.tipe === '10kg') b.stok10kg -= currentSale.qty;
+      else b.stokLiter = Math.max(0, +(b.stokLiter - currentSale.qty).toFixed(1));
+
+      const tx = {
+        id: Date.now(),
+        tanggal: new Date().toISOString(),
+        ...currentSale,
+        status: currentPayStatus,
+        nama: nama || 'Pelanggan'
+      };
+      db.transaksi.unshift(tx);
+      saveDB();
+      closePayModal();
+
+      const statusLabel = currentPayStatus === 'bon' ? 'BON / BELUM BAYAR' : `LUNAS (${currentPayStatus.toUpperCase()})`;
+      lastReceiptText = `*NOTA PEMBELIAN BERAS*\nTanggal: ${new Date().toLocaleDateString('id-ID')}\nItem: ${tx.desc}\nTotal: ${rp(tx.total)}\nStatus: ${statusLabel}\nNama: ${tx.nama}\n\nTerima kasih sudah berbelanja!`;
+      document.getElementById('waSummary').textContent = `${tx.desc} - ${rp(tx.total)} (${statusLabel})`;
+      document.getElementById('waModal').classList.remove('hide');
+      renderAll();
+    }
+
+    function closeWaModal() { document.getElementById('waModal').classList.add('hide'); }
+    function sendWaReceipt() {
+      window.open('https://wa.me/?text=' + encodeURIComponent(lastReceiptText), '_blank');
+      closeWaModal();
+    }
+
+    function undoLastTransaction() {
+      if (db.transaksi.length === 0) { alert('Belum ada transaksi.'); return; }
+      if (!confirm('Batalkan transaksi terakhir dan kembalikan stok?')) return;
+      const tx = db.transaksi.shift();
+      const b = db.beras.find(x => x.id === tx.berasId);
+      if (b) {
+        if (tx.tipe === '10kg') b.stok10kg += tx.qty;
+        else b.stokLiter = +(b.stokLiter + tx.qty).toFixed(1);
+      }
+      saveDB();
+      renderAll();
+    }
+
+    function tuangKarung(berasId, ukuran) {
+      const b = db.beras.find(x => x.id === berasId);
+      if (!b) return;
+      if (ukuran === 30) {
+        if (b.stok30kg < 1) { alert('Stok karung 30 kg kosong!'); return; }
+        if (!confirm(`Tuang 1 karung 30 kg ${b.nama} ke kotak eceran (+${b.literPer30kg} L)?`)) return;
+        b.stok30kg -= 1;
+        b.stokLiter = +(b.stokLiter + b.literPer30kg).toFixed(1);
+      } else {
+        if (b.stok10kg < 1) { alert('Stok karung 10 kg kosong!'); return; }
+        if (!confirm(`Bongkar 1 karung 10 kg ${b.nama} ke kotak eceran (+${b.literPer10kg} L)?`)) return;
+        b.stok10kg -= 1;
+        b.stokLiter = +(b.stokLiter + b.literPer10kg).toFixed(1);
+      }
+      saveDB();
+      renderAll();
+    }
+
+    function tambahKulakan(berasId, ukuran) {
+      const b = db.beras.find(x => x.id === berasId);
+      const jml = parseInt(prompt(`Tambah kulakan ${b.nama} (${ukuran} kg). Berapa karung?`, '1'));
+      if (!jml || jml < 1) return;
+      if (ukuran === 30) b.stok30kg += jml;
+      else b.stok10kg += jml;
+      saveDB();
+      renderAll();
+    }
+
+    function koreksiStok(berasId, field) {
+      const b = db.beras.find(x => x.id === berasId);
+      const label = field === 'stok10kg' ? 'Karung 10 kg' : (field === 'stok30kg' ? 'Karung 30 kg' : 'Kotak Eceran (Liter)');
+      const val = prompt(`Koreksi angka asli ${b.nama} (${label}):`, b[field]);
+      if (val === null || val === '' || isNaN(val)) return;
+      b[field] = Math.max(0, +parseFloat(val).toFixed(1));
+      saveDB();
+      renderAll();
+    }
+
+    function lunasiBon(txId) {
+      const tx = db.transaksi.find(x => x.id === txId);
+      if (!tx) return;
+      if (!confirm(`Tandai bon "${tx.nama}" (${rp(tx.total)}) sebagai LUNAS?`)) return;
+      tx.status = 'tunai';
+      saveDB();
+      renderAll();
+    }
+
+    function addExpense() {
+      const ket = document.getElementById('opsKet').value.trim();
+      const nom = parseInt(document.getElementById('opsNominal').value);
+      if (!ket || !nom || nom < 1) { alert('Isi keterangan dan nominal!'); return; }
+      db.pengeluaran.unshift({ id: Date.now(), tanggal: new Date().toISOString(), tipe: 'ops', ket, nominal: nom });
+      document.getElementById('opsKet').value = '';
+      document.getElementById('opsNominal').value = '';
+      saveDB();
+      renderAll();
+    }
+
+    function tarikUntung() {
+      const nom = parseInt(document.getElementById('tarikNominal').value);
+      if (!nom || nom < 1) { alert('Isi nominal tarik untung!'); return; }
+      db.pengeluaran.unshift({ id: Date.now(), tanggal: new Date().toISOString(), tipe: 'tarik', ket: 'Tarik Untung (Gaji)', nominal: nom });
+      document.getElementById('tarikNominal').value = '';
+      saveDB();
+      renderAll();
+    }
+
+    function updateHarga(berasId, field, val) {
+      const b = db.beras.find(x => x.id === berasId);
+      if (b && !isNaN(val)) {
+        b[field] = parseInt(val);
+        saveDB();
+        renderAll();
+      }
+    }
+
+    function exportData() {
+      const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `backup-kasir-beras-${new Date().toISOString().slice(0,10)}.json`;
+      a.click();
+    }
+
+    function importData(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          db = JSON.parse(ev.target.result);
+          saveDB();
+          renderAll();
+          alert('Data berhasil dipulihkan & disimpan ke cloud!');
+        } catch {
+          alert('File backup tidak valid!');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function resetAllData() {
+      if (!confirm('Yakin reset semua data kembali ke stok awal toko?')) return;
+      db = structuredClone(DEFAULT_DATA);
+      saveDB();
+      renderAll();
+    }
+
+    function renderAll() {
+      let totalModal = 0, totalUntungLunas = 0, totalBon = 0;
+      db.transaksi.forEach(tx => {
+        if (tx.status === 'bon') totalBon += tx.total;
+        else {
+          totalModal += tx.modal;
+          totalUntungLunas += tx.untung;
+        }
+      });
+      const totalOps = db.pengeluaran.filter(p => p.tipe === 'ops').reduce((s, p) => s + p.nominal, 0);
+      const totalTarik = db.pengeluaran.filter(p => p.tipe === 'tarik').reduce((s, p) => s + p.nominal, 0);
+      const untungBersih = totalUntungLunas - totalOps - totalTarik;
+
+      document.getElementById('dashModal').textContent = rp(totalModal);
+      document.getElementById('dashBon').textContent = rp(totalBon);
+      document.getElementById('headerProfit').textContent = rp(untungBersih);
+
+      document.getElementById('kasirList').innerHTML = db.beras.map(b => `
+        <div class="bg-white p-3 rounded-xl shadow-sm border border-slate-200">
+          <div class="flex justify-between items-center mb-2">
+            <h3 class="font-bold text-sm text-slate-800">${b.nama}</h3>
+            <span class="text-[11px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full font-semibold">
+              10kg: ${b.stok10kg} krg ${b.hasLiter ? `| Kotak: ${b.stokLiter} L` : ''}
+            </span>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="openPayModal('${b.id}','10kg',1)" class="bg-emerald-600 text-white py-2.5 px-2 rounded-lg text-xs font-bold active:scale-95 transition">
+              1 Karung (10kg)<br><span class="font-normal text-emerald-100">${rp(b.jual10kg)}</span>
+            </button>
+            ${b.hasLiter ? `
+            <button onclick="openPayModal('${b.id}','liter',2)" class="bg-amber-500 text-white py-2.5 px-2 rounded-lg text-xs font-bold active:scale-95 transition">
+              2 Liter (Eceran)<br><span class="font-normal text-amber-100">${rp(b.jual2L)}</span>
+            </button>` : `<div class="bg-slate-50 border border-dashed border-slate-200 rounded-lg flex items-center justify-center text-[10px] text-slate-400">Khusus Karungan</div>`}
+          </div>
+        </div>
+      `).join('');
+
+      document.getElementById('recentTx').innerHTML = db.transaksi.slice(0, 6).map(tx => `
+        <div class="flex justify-between items-center border-b border-slate-100 pb-1.5">
+          <div>
+            <p class="font-semibold text-slate-700">${tx.desc}</p>
+            <p class="text-[10px] text-slate-400">${tx.nama} • <span class="${tx.status==='bon'?'text-rose-600 font-bold':'text-emerald-600'}">${tx.status.toUpperCase()}</span></p>
+          </div>
+          <p class="font-bold text-slate-800">${rp(tx.total)}</p>
+        </div>
+      `).join('') || '<p class="text-slate-400 text-center py-2">Belum ada transaksi hari ini.</p>';
+
+      document.getElementById('stokList').innerHTML = db.beras.map(b => `
+        <div class="bg-white p-3 rounded-xl shadow-sm border border-slate-200 space-y-2">
+          <h3 class="font-bold text-sm text-slate-800 border-b pb-1">${b.nama}</h3>
+          <div class="grid grid-cols-3 gap-2 text-center">
+            <div onclick="koreksiStok('${b.id}','stok10kg')" class="bg-slate-50 p-2 rounded-lg border cursor-pointer">
+              <p class="text-[10px] text-slate-500">10 kg</p>
+              <p class="text-base font-bold text-slate-800">${b.stok10kg}</p>
+              <p class="text-[9px] text-blue-600">ubah</p>
+            </div>
+            <div onclick="koreksiStok('${b.id}','stok30kg')" class="bg-slate-50 p-2 rounded-lg border cursor-pointer">
+              <p class="text-[10px] text-slate-500">30 kg</p>
+              <p class="text-base font-bold text-slate-800">${b.stok30kg}</p>
+              <p class="text-[9px] text-blue-600">ubah</p>
+            </div>
+            <div onclick="koreksiStok('${b.id}','stokLiter')" class="bg-amber-50 p-2 rounded-lg border border-amber-200 cursor-pointer">
+              <p class="text-[10px] text-amber-700">Kotak (L)</p>
+              <p class="text-base font-bold text-amber-800">${b.hasLiter ? b.stokLiter : '-'}</p>
+              ${b.hasLiter ? '<p class="text-[9px] text-blue-600">ubah</p>' : ''}
+            </div>
+          </div>
+          ${b.hasLiter ? `
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="tuangKarung('${b.id}',30)" class="bg-amber-500 text-white py-1.5 rounded-lg text-[11px] font-bold">Tuang 30kg → Kotak</button>
+            <button onclick="tuangKarung('${b.id}',10)" class="bg-amber-600 text-white py-1.5 rounded-lg text-[11px] font-bold">Bongkar 10kg → Kotak</button>
+          </div>` : ''}
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <button onclick="tambahKulakan('${b.id}',10)" class="bg-blue-50 text-blue-700 border border-blue-200 py-1.5 rounded-lg text-[11px] font-bold">+ Kulakan 10 kg</button>
+            <button onclick="tambahKulakan('${b.id}',30)" class="bg-blue-50 text-blue-700 border border-blue-200 py-1.5 rounded-lg text-[11px] font-bold">+ Kulakan 30 kg</button>
+          </div>
+        </div>
+      `).join('');
+
+      const bonItems = db.transaksi.filter(x => x.status === 'bon');
+      document.getElementById('bonTotalPage').textContent = rp(totalBon);
+      document.getElementById('bonCountBadge').textContent = `${bonItems.length} Bon`;
+      document.getElementById('navBonDot').classList.toggle('hide', bonItems.length === 0);
+      document.getElementById('bonList').innerHTML = bonItems.map(tx => `
+        <div class="bg-white p-3 rounded-xl shadow-sm border border-rose-200 flex justify-between items-center">
+          <div>
+            <p class="font-bold text-sm text-slate-800">${tx.nama}</p>
+            <p class="text-xs text-slate-600">${tx.desc}</p>
+            <p class="text-xs font-bold text-rose-600 mt-0.5">${rp(tx.total)}</p>
+          </div>
+          <button onclick="lunasiBon(${tx.id})" class="bg-emerald-600 text-white px-3 py-2 rounded-lg text-xs font-bold">Tandai Lunas</button>
+        </div>
+      `).join('') || '<div class="bg-white p-6 rounded-xl text-center text-slate-400 text-xs">Alhamdulillah, tidak ada pembeli yang bon!</div>';
+
+      document.getElementById('opsHistory').innerHTML = db.pengeluaran.map(p => `
+        <div class="flex justify-between border-b border-slate-100 pb-1">
+          <span>${p.ket} <span class="text-[10px] text-slate-400">(${new Date(p.tanggal).toLocaleDateString('id-ID')})</span></span>
+          <span class="font-bold ${p.tipe==='tarik'?'text-amber-600':'text-rose-600'}">-${rp(p.nominal)}</span>
+        </div>
+      `).join('') || '<p class="text-slate-400 text-center py-2">Belum ada pengeluaran.</p>';
+
+      document.getElementById('priceEditor').innerHTML = db.beras.map(b => `
+        <div class="border-b pb-2 space-y-1">
+          <p class="font-bold text-slate-700">${b.nama}</p>
+          <div class="grid grid-cols-3 gap-1">
+            <div>
+              <label class="text-[10px] text-slate-500">Modal 10kg</label>
+              <input type="number" value="${b.modal10kg}" onchange="updateHarga('${b.id}','modal10kg',this.value)" class="w-full border rounded p-1 text-xs">
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-500">Jual 10kg</label>
+              <input type="number" value="${b.jual10kg}" onchange="updateHarga('${b.id}','jual10kg',this.value)" class="w-full border rounded p-1 text-xs">
+            </div>
+            ${b.hasLiter ? `
+            <div>
+              <label class="text-[10px] text-slate-500">Jual 2L</label>
+              <input type="number" value="${b.jual2L}" onchange="updateHarga('${b.id}','jual2L',this.value)" class="w-full border rounded p-1 text-xs">
+            </div>` : '<div></div>'}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // Muat data awal dari cloud saat aplikasi dibuka
+    loadFromCloud();
+  </script>
+</body>
+</html>
