@@ -122,6 +122,12 @@
         </div>
         <span class="bg-white/20 backdrop-blur text-white text-xs font-bold px-3 py-1.5 rounded-full" id="bonCountBadge">0 Bon</span>
       </div>
+
+      <!-- Tombol Tambah Hutang Lama -->
+      <button onclick="openOldDebtModal()" class="w-full bg-white border-2 border-dashed border-rose-300 text-rose-600 font-bold py-2.5 rounded-2xl text-xs flex items-center justify-center gap-1.5 shadow-sm btn-press hover:bg-rose-50 transition">
+        <i class="fa-solid fa-plus-circle"></i> + Catat Hutang Lama (Tanpa Potong Stok)
+      </button>
+
       <div id="bonList" class="space-y-2.5"></div>
     </section>
 
@@ -242,6 +248,35 @@
     </section>
 
   </main>
+
+  <!-- MODAL HUTANG LAMA -->
+  <div id="oldDebtModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-end justify-center hide">
+    <div class="bg-white w-full max-w-md rounded-t-3xl p-5 space-y-3.5 shadow-2xl">
+      <div class="flex justify-between items-center border-b border-slate-100 pb-2.5">
+        <h3 class="font-extrabold text-base text-slate-800">Catat Hutang Lama</h3>
+        <button onclick="closeOldDebtModal()" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center text-lg">&times;</button>
+      </div>
+      <p class="text-[11px] text-slate-500 bg-rose-50 border border-rose-100 p-2.5 rounded-xl">
+        <i class="fa-solid fa-circle-info text-rose-500 mr-1"></i>
+        Tidak memotong stok gudang & tidak mengubah laporan omzet hari ini.
+      </p>
+      <div class="space-y-2.5">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Nama Pembeli</label>
+          <input type="text" id="oldDebtName" placeholder="Contoh: Ibu Ani" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-rose-500">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Keterangan (Opsional)</label>
+          <input type="text" id="oldDebtDesc" placeholder="Contoh: Sisa bon Beras IR bulan lalu" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-rose-500">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Nominal Hutang (Rp)</label>
+          <input type="number" id="oldDebtAmount" placeholder="Contoh: 175000" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-rose-500">
+        </div>
+      </div>
+      <button onclick="saveOldDebt()" class="w-full bg-rose-600 text-white font-bold py-3 rounded-xl text-sm shadow btn-press">Simpan ke Daftar Bon</button>
+    </div>
+  </div>
 
   <!-- MODAL JUMLAH BEBAS -->
   <div id="customQtyModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-end justify-center hide">
@@ -438,6 +473,44 @@
       renderAll();
     }
 
+    // HUTANG LAMA (TANPA POTONG STOK)
+    function openOldDebtModal() {
+      document.getElementById('oldDebtName').value = '';
+      document.getElementById('oldDebtDesc').value = '';
+      document.getElementById('oldDebtAmount').value = '';
+      document.getElementById('oldDebtModal').classList.remove('hide');
+    }
+    function closeOldDebtModal() {
+      document.getElementById('oldDebtModal').classList.add('hide');
+    }
+    function saveOldDebt() {
+      const nama = document.getElementById('oldDebtName').value.trim();
+      const ket = document.getElementById('oldDebtDesc').value.trim() || 'Hutang Lama (Sebelum Apk)';
+      const nominal = parseInt(document.getElementById('oldDebtAmount').value);
+      if (!nama || !nominal || nominal < 1) {
+        alert('Wajib isi Nama Pembeli dan Nominal Hutang!');
+        return;
+      }
+      const tx = {
+        id: Date.now(),
+        tanggal: new Date().toISOString(),
+        berasId: 'hutang_lama',
+        tipe: 'lama',
+        qty: 0,
+        total: nominal,
+        modal: nominal,
+        untung: 0,
+        desc: ket,
+        status: 'bon',
+        nama: nama,
+        isOldDebt: true
+      };
+      db.transaksi.unshift(tx);
+      saveDB();
+      closeOldDebtModal();
+      renderAll();
+    }
+
     function openCustomModal(berasId) {
       const b = db.beras.find(x => x.id === berasId);
       if (!b) return;
@@ -525,12 +598,14 @@
 
     function undoLastTransaction() {
       if (db.transaksi.length === 0) { alert('Belum ada transaksi.'); return; }
-      if (!confirm('Batalkan transaksi terakhir dan kembalikan stok?')) return;
+      if (!confirm('Batalkan transaksi terakhir?')) return;
       const tx = db.transaksi.shift();
-      const b = db.beras.find(x => x.id === tx.berasId);
-      if (b) {
-        if (tx.tipe === '10kg') b.stok10kg = +(b.stok10kg + tx.qty).toFixed(1);
-        else b.stokLiter = +(b.stokLiter + tx.qty).toFixed(1);
+      if (!tx.isOldDebt) {
+        const b = db.beras.find(x => x.id === tx.berasId);
+        if (b) {
+          if (tx.tipe === '10kg') b.stok10kg = +(b.stok10kg + tx.qty).toFixed(1);
+          else b.stokLiter = +(b.stokLiter + tx.qty).toFixed(1);
+        }
       }
       saveDB();
       renderAll();
@@ -649,7 +724,7 @@
     }
 
     function sendDailyWaReport() {
-      const todayTx = db.transaksi.filter(t => isToday(t.tanggal));
+      const todayTx = db.transaksi.filter(t => isToday(t.tanggal) && !t.isOldDebt);
       const omzet = todayTx.reduce((s, t) => s + t.total, 0);
       const untung = todayTx.filter(t => t.status !== 'bon').reduce((s, t) => s + t.untung, 0);
       const totalBon = db.transaksi.filter(t => t.status === 'bon').reduce((s, t) => s + t.total, 0);
@@ -695,20 +770,22 @@
       db.beras.forEach(b => salesByBeras[b.id] = { nama: b.nama, omzet: 0, count: 0 });
 
       db.transaksi.forEach(tx => {
-        if (isToday(tx.tanggal)) {
-          todayOmzet += tx.total;
-          if (tx.status !== 'bon') todayProfit += tx.untung;
-        }
-        if (isThisMonth(tx.tanggal)) {
-          monthOmzet += tx.total;
-          if (tx.status !== 'bon') monthUntung += tx.untung;
+        if (!tx.isOldDebt) {
+          if (isToday(tx.tanggal)) {
+            todayOmzet += tx.total;
+            if (tx.status !== 'bon') todayProfit += tx.untung;
+          }
+          if (isThisMonth(tx.tanggal)) {
+            monthOmzet += tx.total;
+            if (tx.status !== 'bon') monthUntung += tx.untung;
+          }
+          if (salesByBeras[tx.berasId]) {
+            salesByBeras[tx.berasId].omzet += tx.total;
+            salesByBeras[tx.berasId].count += 1;
+          }
         }
         if (tx.status === 'bon') totalBon += tx.total;
         else { totalModal += tx.modal; totalUntungLunas += tx.untung; }
-        if (salesByBeras[tx.berasId]) {
-          salesByBeras[tx.berasId].omzet += tx.total;
-          salesByBeras[tx.berasId].count += 1;
-        }
       });
 
       const totalOps = db.pengeluaran.filter(p => p.tipe === 'ops').reduce((s, p) => s + p.nominal, 0);
@@ -777,7 +854,7 @@
       document.getElementById('recentTx').innerHTML = filteredTx.map(tx => `
         <div class="flex justify-between items-center bg-slate-50 p-2.5 rounded-xl border border-slate-100">
           <div>
-            <p class="font-bold text-slate-800">${tx.desc}</p>
+            <p class="font-bold text-slate-800">${tx.desc} ${tx.isOldDebt ? '<span class="text-[9px] bg-rose-100 text-rose-600 px-1.5 py-0.5 rounded font-semibold">Lama</span>' : ''}</p>
             <p class="text-[10px] text-slate-500">${tx.nama} • <span class="${tx.status==='bon'?'text-rose-600 font-bold':'text-emerald-600 font-bold'}">${tx.status.toUpperCase()}</span></p>
           </div>
           <p class="font-extrabold text-slate-800">${rp(tx.total)}</p>
@@ -826,7 +903,7 @@
       document.getElementById('bonList').innerHTML = bonItems.map(tx => `
         <div class="bg-white p-3.5 rounded-2xl shadow-sm border border-rose-100 flex justify-between items-center gap-2">
           <div class="min-w-0">
-            <p class="font-extrabold text-sm text-slate-800 truncate">${tx.nama}</p>
+            <p class="font-extrabold text-sm text-slate-800 truncate">${tx.nama} ${tx.isOldDebt ? '<span class="text-[9px] bg-rose-100 text-rose-600 px-1.5 py-0.5 rounded font-semibold align-middle">Hutang Lama</span>' : ''}</p>
             <p class="text-[11px] text-slate-500 truncate">${tx.desc}</p>
             <p class="text-sm font-extrabold text-rose-600 mt-0.5">${rp(tx.total)}</p>
           </div>
