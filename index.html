@@ -452,6 +452,14 @@
       const d = new Date(iso), now = new Date();
       return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
     };
+    const formatWaktu = (iso) => {
+      if (!iso) return '-';
+      const d = new Date(iso);
+      const jam = d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', hour12: false }).replace('.', ':');
+      if (isToday(iso)) return `Hari ini • ${jam}`;
+      const tgl = d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+      return `${tgl} • ${jam}`;
+    };
 
     function setSyncStatus(text, ok = true) {
       const badge = document.getElementById('syncBadge');
@@ -670,8 +678,9 @@
 
       const statusLabel = currentPayStatus === 'bon' ? 'BON / BELUM BAYAR' : `LUNAS (${currentPayStatus.toUpperCase()})`;
       const diskonLine = tx.diskon > 0 ? `\nDiskon: -${rp(tx.diskon)}` : '';
-      lastReceiptText = `*NOTA PEMBELIAN BERAS*\nTanggal: ${new Date().toLocaleDateString('id-ID')}\nItem: ${currentSale.desc}${diskonLine}\nTotal: ${rp(tx.total)}\nStatus: ${statusLabel}\nNama: ${tx.nama}\n\nTerima kasih sudah berbelanja!`;
-      document.getElementById('waSummary').textContent = `${tx.desc} — ${rp(tx.total)} (${statusLabel})`;
+      const waktuStr = formatWaktu(tx.tanggal);
+      lastReceiptText = `*NOTA PEMBELIAN BERAS*\nTanggal: ${new Date().toLocaleDateString('id-ID')} (${new Date(tx.tanggal).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', hour12: false }).replace('.', ':')})\nItem: ${currentSale.desc}${diskonLine}\nTotal: ${rp(tx.total)}\nStatus: ${statusLabel}\nNama: ${tx.nama}\n\nTerima kasih sudah berbelanja!`;
+      document.getElementById('waSummary').textContent = `${tx.desc} — ${rp(tx.total)} (${statusLabel}) • ${waktuStr}`;
       document.getElementById('waModal').classList.remove('hide');
       renderAll();
     }
@@ -960,6 +969,7 @@
           <div>
             <p class="font-bold text-[#3b2b20]">${tx.desc} ${tx.isOldDebt ? '<span class="text-[9px] bg-[#fbf0ec] text-[#b8503a] px-1.5 py-0.5 rounded font-semibold">Lama</span>' : ''}</p>
             <p class="text-[10px] text-[#7a6553]">${tx.nama} • <span class="${tx.status==='bon'?'text-[#b8503a] font-bold':'text-[#556b2f] font-bold'}">${tx.status.toUpperCase()}</span></p>
+            <p class="text-[9px] text-[#9e8873] mt-0.5"><i class="fa-regular fa-clock mr-1"></i>${formatWaktu(tx.tanggal)}</p>
           </div>
           <p class="font-extrabold text-[#3b2b20]">${rp(tx.total)}</p>
         </div>
@@ -1009,6 +1019,7 @@
           <div class="min-w-0">
             <p class="font-extrabold text-sm text-[#3b2b20] truncate">${tx.nama} ${tx.isOldDebt ? '<span class="text-[9px] bg-[#fbf0ec] text-[#b8503a] px-1.5 py-0.5 rounded font-semibold align-middle">Hutang Lama</span>' : ''}</p>
             <p class="text-[11px] text-[#7a6553] truncate">${tx.desc}</p>
+            <p class="text-[9px] text-[#9e8873] mt-0.5"><i class="fa-regular fa-clock mr-1"></i>${formatWaktu(tx.tanggal)}</p>
             <p class="text-sm font-extrabold text-[#b8503a] mt-0.5">${rp(tx.total)}</p>
           </div>
           <div class="flex flex-col gap-1.5 shrink-0">
@@ -1020,7 +1031,7 @@
 
       document.getElementById('opsHistory').innerHTML = db.pengeluaran.map(p => `
         <div class="flex justify-between items-center bg-[#faf6ef] p-2.5 rounded-xl border border-[#e7dcc8]">
-          <span><b class="text-[#3b2b20]">${p.ket}</b> <span class="text-[10px] text-[#9e8873] block">${new Date(p.tanggal).toLocaleDateString('id-ID')}</span></span>
+          <span><b class="text-[#3b2b20]">${p.ket}</b> <span class="text-[10px] text-[#9e8873] block"><i class="fa-regular fa-clock mr-1"></i>${formatWaktu(p.tanggal)}</span></span>
           <span class="font-extrabold ${p.tipe==='tarik'?'text-[#b87d32]':(p.tipe==='kulakan'?'text-[#6f4e37]':(p.tipe==='susut'?'text-[#8c745e]':'text-[#b8503a]'))}">${p.nominal>0?'-'+rp(p.nominal):'Stok'}</span>
         </div>
       `).join('') || '<p class="text-[#9e8873] text-center py-2">Belum ada riwayat.</p>';
